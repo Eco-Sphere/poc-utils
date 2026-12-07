@@ -2,6 +2,9 @@
 """
 多节点监控脚本(ipmitool 后端，适配 Atlas 950 SuperPoD液冷)
 
+【安全重构】密码不再硬编码在本脚本内，运行时通过环境变量读取，
+详见下方 _get_password() 与「配置区域」。其余逻辑与原 power_monitor_950.py 完全一致。
+
 功能：
 - 对每个节点通过 SSH 采集：
     NPU (npu-smi info) 指标
@@ -64,31 +67,56 @@ import paramiko
 
 # ==================== 配置区域 ====================
 
+
+def _get_password(kind, ip):
+    """从环境变量读取节点密码；禁止在脚本内硬编码。
+
+    环境变量名：POWERMON_<KIND>_<IP>（IP 中的 "." 替换为 "_"）
+        例：export POWERMON_OS_141_61_54_220='xxx'
+    缺失时启动即报错退出（快速失败）。
+    """
+    if ip is None:
+        return None
+
+    env_name = "POWERMON_{}_{}".format(kind, str(ip).replace(".", "_"))
+    value = os.environ.get(env_name)
+    if not value:
+        raise SystemExit(
+            "[FATAL] 缺少环境变量 {}，请先 export 注入密码，禁止在脚本内硬编码。".format(
+                env_name
+            )
+        )
+    return value
+
+
 NODES = [
-    ["P","141.61.54.220", "root", "os_password",
-     "141.61.54.217", "root", "cpu_bmc_password",
-     "141.61.54.193", "root", "npu_bmc_password"],  # TODO: 1st BMC 凭据
-    ["P","141.61.54.216", "root", "os_password",
-     "141.61.54.213", "root", "cpu_bmc_password",
-     "141.61.54.196", "root", "npu_bmc_password"],  # TODO: 2nd BMC 凭据
-    ["D","141.61.54.212", "root", "os_password",
-     "141.61.54.209", "root", "cpu_bmc_password",
-     "141.61.54.202", "root", "npu_bmc_password"],  # TODO: 3rd BMC 凭据
-    ["D","141.61.54.208", "root", "os_password",
-     "141.61.54.205", "root", "cpu_bmc_password",
-     "141.61.54.199", "root", "npu_bmc_password"],  # TODO: 4th BMC 凭据
-    ["D","141.61.54.180", "root", "os_password",
-     "141.61.54.177", "root", "cpu_bmc_password",
-     "141.61.54.190", "root", "npu_bmc_password"],  # TODO: 5th BMC 凭据
-    ["D","141.61.54.176", "root", "os_password",
-     "141.61.54.173", "root", "cpu_bmc_password",
-     "141.61.54.187", "root", "npu_bmc_password"],  # TODO: 6th BMC 凭据
-    ["D","141.61.54.172", "root", "os_password",
-     "141.61.54.169", "root", "cpu_bmc_password",
-     "141.61.54.184", "root", "npu_bmc_password"],  # TODO: 7th BMC 凭据
-    ["D","141.61.54.168", "root", "os_password",
-     "141.61.54.165", "root", "cpu_bmc_password",
-     "141.61.54.181", "root", "npu_bmc_password"],  # TODO: 8th BMC 凭据 
+    # [role, os_ip, os_user, os_pwd, cpu_bmc_ip, cpu_bmc_user, cpu_bmc_pwd,
+    #  npu_bmc_ip, npu_bmc_user, npu_bmc_pwd]
+    # os_pwd / cpu_bmc_pwd / npu_bmc_pwd 均通过 _get_password() 从环境变量读取
+    ["P","141.61.54.220", "root", _get_password("OS", "141.61.54.220"),
+     "141.61.54.217", "root", _get_password("CPU_BMC", "141.61.54.217"),
+     "141.61.54.193", "root", _get_password("NPU_BMC", "141.61.54.193")],
+    ["P","141.61.54.216", "root", _get_password("OS", "141.61.54.216"),
+     "141.61.54.213", "root", _get_password("CPU_BMC", "141.61.54.213"),
+     "141.61.54.196", "root", _get_password("NPU_BMC", "141.61.54.196")],
+    ["D","141.61.54.212", "root", _get_password("OS", "141.61.54.212"),
+     "141.61.54.209", "root", _get_password("CPU_BMC", "141.61.54.209"),
+     "141.61.54.202", "root", _get_password("NPU_BMC", "141.61.54.202")],
+    ["D","141.61.54.208", "root", _get_password("OS", "141.61.54.208"),
+     "141.61.54.205", "root", _get_password("CPU_BMC", "141.61.54.205"),
+     "141.61.54.199", "root", _get_password("NPU_BMC", "141.61.54.199")],
+    ["D","141.61.54.180", "root", _get_password("OS", "141.61.54.180"),
+     "141.61.54.177", "root", _get_password("CPU_BMC", "141.61.54.177"),
+     "141.61.54.190", "root", _get_password("NPU_BMC", "141.61.54.190")],
+    ["D","141.61.54.176", "root", _get_password("OS", "141.61.54.176"),
+     "141.61.54.173", "root", _get_password("CPU_BMC", "141.61.54.173"),
+     "141.61.54.187", "root", _get_password("NPU_BMC", "141.61.54.187")],
+    ["D","141.61.54.172", "root", _get_password("OS", "141.61.54.172"),
+     "141.61.54.169", "root", _get_password("CPU_BMC", "141.61.54.169"),
+     "141.61.54.184", "root", _get_password("NPU_BMC", "141.61.54.184")],
+    ["D","141.61.54.168", "root", _get_password("OS", "141.61.54.168"),
+     "141.61.54.165", "root", _get_password("CPU_BMC", "141.61.54.165"),
+     "141.61.54.181", "root", _get_password("NPU_BMC", "141.61.54.181")],
 ]
 
 MODEL = "glm51"
