@@ -1,151 +1,99 @@
-# power_monitor_950.py 使用说明
+# power_monitor 多节点 NPU / BMC 监控
 
-> 
-> 文件地址：[https://github.com/Eco](https://github.com/Eco)‑Sphere/poc‑utils/blob/main/power_monitor_950.py
-> 适配：Ascend950DT / A5 / Ascend910，多节点集群监控脚本
-> 功能：通过 SSH 采集 NPU 指标 (npu‑smi)、CPU 指标 (top)；通过 IPMI (ipmitool) 读取 BMC 整机功耗；输出独立 CSV 时序日志，用于压测性能分析。
+> 通过 **SSH** 采集 NPU（`npu-smi`）、CPU（`top`）指标，通过 **IPMI**（`ipmitool`）读取
+> CPU 侧 / NPU 侧 BMC 整机功耗，逐节点输出 CSV 时序日志，用于压测性能分析。
+> 适配 Ascend 950DT / A5 / Ascend 910 多节点集群。
 
-## 📋 功能简介
+## 用途
 
-1. 并发多台服务器采集指标
-2. 获取指标：
-   - NPU：AICore 利用率、单卡功耗、HBM 内存占用百分比
-   - CPU：整机 CPU 使用率、vLLM 进程 CPU 总占用
-   - BMC：CPU‑BMC 整机功耗、NPU‑BMC 整机功耗
-3. 每台节点输出独立 CSV 日志文件
-4. 同一轮采集使用统一时间戳，方便多节点时序对齐绘图分析
-5. Ctrl‑C 可以优雅退出监控程序
+对多节点集群周期采样，得到每个节点的 AICore 利用率、单卡功耗、HBM 占用、vLLM 进程 CPU、
+系统 CPU 以及整机（CPU/NPU 侧）功耗，输出 CSV 供 Excel / pandas 绘图表分析。
 
-## ⚠️前置依赖（必须先装好）
+## 功能特性
 
-### 系统依赖（运行脚本的机器）
+- 并发多节点采集，每轮统一时间戳，便于多节点时序对齐
+- 每节点独立 CSV 日志，采集失败原因写入 `error` 列
+- 自动尝试多套 IPMI cipher 组合，尽量兼容不同 BMC
+- Ctrl+C 优雅退出
 
-```
-# ipmitool 用于读取BMC功耗
-yum install ipmitool -y
-# 或者ubuntu
-apt install ipmitool -y
-```
+## 前置依赖
 
-### Python 依赖
+| 依赖 | 安装 |
+| --- | --- |
+| `ipmitool`（读取 BMC 功耗） | `yum install ipmitool -y` 或 `apt install ipmitool -y` |
+| `paramiko`（SSH） | `pip3 install paramiko` |
 
-```
-pip3 install paramiko
-```
+## 部署
 
-## 📥 获取代码
+### 1. 获取代码
 
-```
+```bash
 git clone https://github.com/Eco-Sphere/poc-utils.git
 cd poc-utils
-ls
-# 可以看到 power_monitor_950.py
 ```
 
-> ⚠️**禁止直接把密码硬编码写在脚本内部！脚本采用环境变量传入密码。**
+### 2. 修改节点清单
 
-字段说明
-
-表格
+编辑 `power_monitor_950.py` 中的 `NODES`，填入各节点 IP / 账号。
+每条记录 10 个字段（密码字段无需填写，运行时从环境变量读取）：
 
 | 字段 | 说明 |
 | --- | --- |
-| role | P 代表主节点，D 代表数据节点，自己随便标记 |
-| os_ip | 服务器操作系统 ssh IP，如果没有填 None |
-| os_user | ssh 账号，集群一般是 root |
-| os_pwd | ssh 密码 |
-| cpu_bmc_ip | CPU 侧 BMC 管理 IP；没有填`None`自动跳过 BMC 功耗采集 |
-| cpu_bmc_user | BMC 登录账号 |
-| cpu_bmc_pwd | BMC 密码 |
-| npu_bmc_ip | NPU 侧 BMC 管理 IP；没有填`None`跳过采集 |
-| npu_bmc_user | NPU BMC 账号 |
-| npu_bmc_pwd | NPU BMC 密码 |
+| `role` | `P` 主节点 / `D` 数据节点，可自行标记 |
+| `os_ip` / `os_user` | 节点操作系统 SSH 的 IP / 账号 |
+| `os_pwd` | SSH 密码（环境变量 `POWERMON_OS_<IP>`） |
+| `cpu_bmc_ip` / `cpu_bmc_user` | CPU 侧 BMC 的 IP / 账号；无则填 `None` 跳过 |
+| `cpu_bmc_pwd` | CPU BMC 密码（环境变量 `POWERMON_CPU_BMC_<IP>`） |
+| `npu_bmc_ip` / `npu_bmc_user` | NPU 侧 BMC 的 IP / 账号；无则填 `None` 跳过 |
+| `npu_bmc_pwd` | NPU BMC 密码（环境变量 `POWERMON_NPU_BMC_<IP>`） |
 
-> 
-> 如果某台机器没有 NPU‑BMC，直接写`None`，脚本会自动跳过该 BMC 功耗采集。
+### 3. 注入密码（环境变量）
 
-## 🚀 启动运行脚本
-### 1. 运行脚本参数说明
+密码一律通过环境变量传入，**严禁写死在脚本里**。命名规则：
+`POWERMON_<类别>_<IP>`，其中 IP 的 `.` 换成 `_`，类别为 `OS` / `CPU_BMC` / `NPU_BMC`。
 
+```bash
+export POWERMON_OS_141_61_54_220='你的SSH密码'
+export POWERMON_CPU_BMC_141_61_54_217='你的CPU_BMC密码'
+export POWERMON_NPU_BMC_141_61_54_193='你的NPU_BMC密码'
+# ... 其余节点依此类推
 ```
-# 示例：间隔5秒，模型glm51，测试用例perf_run01
+
+> 任一节点密码缺失，脚本启动即报错退出并提示缺失的变量名。
+
+## 使用
+
+```bash
 python3 power_monitor_950.py
 ```
 
-### 2. 停止脚本
+脚本内可调参数：
 
-控制台按 `Ctrl + C`，脚本会完成本轮写入，优雅退出。
+- `MODEL` / `TESTCASE`：用于日志目录命名
+- `INTERVAL`：采集间隔（秒），不建议设置小于 5 秒，过高频率会打满 BMC / SSH
 
-## 📂 日志输出
+停止：控制台按 `Ctrl+C`，脚本完成本轮写入后优雅退出。
 
-脚本运行成功后，当前目录会自动生成日志文件夹：
+## 日志输出
 
 ```
-monitor_glm51_perf_run01_20261008_162010/
+monitor_<MODEL>_<TESTCASE>_<时间戳>/
 ├── node_141.61.54.220_P.csv
 ├── node_141.61.54.216_P.csv
-├── node_141.61.54.212_D.csv
-……
+└── ...
 ```
 
-- 每一台节点一个独立 csv 文件
-- csv 列：`timestamp,node_ip,role,avg_aicore,avg_npu_power,avg_hbm_percent,vllm_cpu,total_cpu,cpu_bmc_power,npu_bmc_power,error`
-- `error`字段记录采集失败的报错信息，方便定位网络 / 密码 / BMC 问题
+CSV 列：`timestamp, node_ip, role, avg_aicore, avg_npu_power, avg_hbm_percent,
+vllm_cpu, total_cpu, cpu_bmc_power, npu_bmc_power, error`
 
-## 📊 简单查看日志示例
+## 常见问题
 
-```
-import csv
+- **BMC 读取为 None**：检查 BMC IP / 密码是否正确、网络是否通，脚本已自动尝试多套 cipher。
+- **npu-smi 报错**：确认远端已装 CANN，且 `npu-smi info` 能单独执行成功。
+- **采集超时**：调大 `INTERVAL`，避免高频轮询被 BMC 限流。
 
-with open("monitor_xxx/node_141.61.54.220_P.csv","r",encoding="utf-8") as f:
-    reader = csv.DictReader(f)
-    for row in reader:
-        print(row["timestamp"], row["avg_aicore"], row["avg_npu_power"])
-```
+## 安全说明
 
-> 
-> 可以使用 Excel 直接打开 csv 做查看绘图；也可以用 pandas 读取做压测数据分析。
-
-## ❗常见问题排查
-
-1. **BMC 读取返回 None**
-   - 检查 BMC IP、账号密码是否正确；
-   - 网络是否通，能否`ping BMC_IP`；
-   - ipmitool cipher 加密套件版本兼容问题，脚本内部已经自动尝试多套 cipher。
-2. **SSH 采集报错、npu‑smi failed**
-   - 确认目标机器 ssh 网络通，账号密码正确；
-   - 确认远端机器已经安装 CANN，`npu‑smi info`命令可以单独在远端执行成功。
-3. **采集超时 timeout**
-   - 调大`--interval`，不要用 1 秒高频采集；BMC 设备处理能力有限，过高频率会限流超时。
-4. **paramiko 相关报错**
-   - 确认已经执行`pip3 install paramiko`安装依赖。
-5. csv 日志中文乱码
-   - 脚本内部已经指定`encoding="utf‑8"`；Windows Excel 打开乱码，可以使用记事本打开，另选编码格式。
-
-## 💡注意事项
-
-1. 不建议设置采集间隔小于 5 秒，高频轮询会打满 BMC 和 SSH 连接。
-2. 密码全部使用环境变量传入，**严禁提交带明文密码的脚本到 git 仓库**。
-3. 仅适用于内网可信集群环境；脚本使用密码 SSH 登录，公网环境不建议使用。
-4. 如果节点没有 BMC，对应 IP 字段填写`None`即可，脚本自动跳过功耗读取。
-
-## 📌 后续拓展方向
-
-1. 对接 Prometheus+Grafana 做实时可视化
-2. 增加阈值告警，AICore / 功耗异常控制台打印告警
-3. 增加 csv 自动切割，防止长时间压测单个 csv 文件过大
-
-## 📄 输出样例控制台打印
-
-```
-[INFO] 日志目录: monitor_glm51_perf_run01_20261008_162010
-[INFO] 监控节点数量: 8
-[INFO] 采集间隔: 5s
-
-[INFO] 监控启动，Ctrl+C 停止
-[2026‑10‑08 16:20:10] node=141.61.54.220 role=P AICore=85.20% NPU_Power=380.50W HBM=72.30% vLLM_CPU=120.50% Sys_CPU=75.20% CPU_BMC=1850W NPU_BMC=2800W
-[2026‑10‑08 16:20:15] node=141.61.54.216 role=P AICore=88.10% NPU_Power=385.20W HBM=75.12% vLLM_CPU=130.20% Sys_CPU=78.30% CPU_BMC=1890W NPU_BMC=2830W
-```
-
-> 
-> `N/A`代表该次采集没有拿到有效数据，查看 csv 里面 error 字段看具体失败原因。
+- 密码**仅**通过环境变量注入，不落源码、不入 git、不写磁盘。
+- 仅适用于内网可信集群；生产建议改用 SSH 私钥认证与专用低权限账号。
+- 详细设计见 [`docs/software_design.md`](docs/software_design.md)。
