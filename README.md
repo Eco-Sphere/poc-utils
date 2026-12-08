@@ -1,4 +1,4 @@
-# power_monitor 多节点 NPU / BMC 监控
+C:\Users\31309\Documents\Default Project\poc-utils\test_power_monitor_950.py# power_monitor 多节点 NPU / BMC 监控
 
 > 通过 **SSH** 采集 NPU（`npu-smi`）、CPU（`top`）指标，通过 **IPMI**（`ipmitool`）读取
 > CPU 侧 / NPU 侧 BMC 整机功耗，逐节点输出 CSV 时序日志，用于压测性能分析。
@@ -12,12 +12,12 @@
 ## 功能特性
 
 - 并发多节点采集，每轮统一时间戳，便于多节点时序对齐
-- 每节点独立 CSV 日志，采集失败原因写入 `error` 列
+- 每节点独立 CSV 日志，采集失败原因写入 `error` 列C:\Users\31309\Documents\Default Project\poc-utils\test_power_monitor_950.py
 - 自动尝试多套 IPMI cipher 组合，尽量兼容不同 BMC
 - Ctrl+C 优雅退出
 
 ## 前置依赖
-
+C:\Users\31309\Documents\Default Project\poc-utils\test_power_monitor_950.py
 | 依赖 | 安装 |
 | --- | --- |
 | `ipmitool`（读取 BMC 功耗） | `yum install ipmitool -y` 或 `apt install ipmitool -y` |
@@ -96,4 +96,3 @@ vllm_cpu, total_cpu, cpu_bmc_power, npu_bmc_power, error`
 
 - 密码**仅**通过环境变量注入，不落源码、不入 git、不写磁盘。
 - 仅适用于内网可信集群；生产建议改用 SSH 私钥认证与专用低权限账号。
-- 详细设计见 [`docs/software_design.md`](docs/software_design.md)。
