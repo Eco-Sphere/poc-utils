@@ -1,23 +1,21 @@
-C:\Users\31309\Documents\Default Project\poc-utils\test_power_monitor_950.py# power_monitor 多节点 NPU / BMC 监控
-
 > 通过 **SSH** 采集 NPU（`npu-smi`）、CPU（`top`）指标，通过 **IPMI**（`ipmitool`）读取
 > CPU 侧 / NPU 侧 BMC 整机功耗，逐节点输出 CSV 时序日志，用于压测性能分析。
-> 适配 Ascend 950DT / A5 / Ascend 910 多节点集群。
+> 适配 Ascend 950DT 超节点集群。
 
 ## 用途
 
-对多节点集群周期采样，得到每个节点的 AICore 利用率、单卡功耗、HBM 占用、vLLM 进程 CPU、
+950DT超节点形态，分CPU板和NPU板，每个板都有自己的BMC来采集工号。
+对超节点集群周期采样，得到每个节点的 AICore 利用率、单卡功耗、HBM 占用、vLLM 进程 CPU、
 系统 CPU 以及整机（CPU/NPU 侧）功耗，输出 CSV 供 Excel / pandas 绘图表分析。
 
 ## 功能特性
 
 - 并发多节点采集，每轮统一时间戳，便于多节点时序对齐
-- 每节点独立 CSV 日志，采集失败原因写入 `error` 列C:\Users\31309\Documents\Default Project\poc-utils\test_power_monitor_950.py
+- 每节点独立 CSV 日志，采集失败原因写入 `error` 列
 - 自动尝试多套 IPMI cipher 组合，尽量兼容不同 BMC
 - Ctrl+C 优雅退出
 
 ## 前置依赖
-C:\Users\31309\Documents\Default Project\poc-utils\test_power_monitor_950.py
 | 依赖 | 安装 |
 | --- | --- |
 | `ipmitool`（读取 BMC 功耗） | `yum install ipmitool -y` 或 `apt install ipmitool -y` |
@@ -89,7 +87,6 @@ vllm_cpu, total_cpu, cpu_bmc_power, npu_bmc_power, error`
 ## 常见问题
 
 - **BMC 读取为 None**：检查 BMC IP / 密码是否正确、网络是否通，脚本已自动尝试多套 cipher。
-- **npu-smi 报错**：确认远端已装 CANN，且 `npu-smi info` 能单独执行成功。
 - **采集超时**：调大 `INTERVAL`，避免高频轮询被 BMC 限流。
 
 ## 安全说明
